@@ -1,0 +1,380 @@
+openapi: 3.0.3
+
+info:
+  title: Customer GraphQL API
+  description: >
+    GraphQL API for managing customer records, served via a single HTTP endpoint
+    using Apollo Server. All operations — queries and mutations — are sent as
+    HTTP POST requests to `/graphql` with a JSON body containing a `query`
+    string and optional `variables` object.
+  version: 1.0.0
+  contact:
+    name: API Support
+
+servers:
+  - url: http://localhost:4000
+    description: Local development server (default port)
+  - url: http://localhost:{port}
+    description: Local development server (custom port)
+    variables:
+      port:
+        default: "4001"
+        description: Override with the PORT environment variable
+
+tags:
+  - name: Queries
+    description: Read-only operations that fetch customer data
+  - name: Mutations
+    description: Write operations that insert customer data
+
+paths:
+  /graphql:
+    post:
+      summary: GraphQL endpoint
+      description: >
+        Single entry point for all GraphQL operations. Send a JSON body with a
+        `query` field (GraphQL document string) and an optional `variables`
+        field (key/value map of variable values).
+      operationId: graphqlPost
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GraphQLRequest'
+            examples:
+              createCustomer:
+                summary: Insert a new customer
+                value:
+                  query: |
+                    mutation CreateCustomer($input: CreateCustomerInput!) {
+                      createCustomer(input: $input) {
+                        success
+                        message
+                        customer {
+                          id
+                          name
+                          email
+                        }
+                      }
+                    }
+                  variables:
+                    input:
+                      name: Alice Johnson
+                      email: alice@example.com
+              createCustomer_duplicateEmail:
+                summary: Insert fails — duplicate email
+                value:
+                  query: |
+                    mutation CreateCustomer($input: CreateCustomerInput!) {
+                      createCustomer(input: $input) {
+                        success
+                        message
+                        customer {
+                          id
+                          name
+                          email
+                        }
+                      }
+                    }
+                  variables:
+                    input:
+                      name: Alice Again
+                      email: alice@example.com
+              listCustomers:
+                summary: Fetch all customers
+                value:
+                  query: |
+                    query {
+                      customers {
+                        id
+                        name
+                        email
+                      }
+                    }
+              getCustomerById:
+                summary: Fetch a single customer by ID
+                value:
+                  query: |
+                    query GetCustomer($id: ID!) {
+                      customer(id: $id) {
+                        id
+                        name
+                        email
+                      }
+                    }
+                  variables:
+                    id: "1"
+      responses:
+        '200':
+          description: >
+            GraphQL response. Note: GraphQL always returns HTTP 200, even for
+            application-level errors. Check the `errors` array in the response
+            body to detect failures.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GraphQLResponse'
+        '400':
+          description: Malformed JSON or missing `query` field in the request body.
+        '500':
+          description: Unexpected server error.
+
+      # -----------------------------------------------------------------------
+      # Operation examples — one per GraphQL operation in the schema
+      # -----------------------------------------------------------------------
+      x-codeSamples:
+        - lang: GraphQL
+          label: createCustomer (mutation)
+          source: |
+            mutation CreateCustomer($input: CreateCustomerInput!) {
+              createCustomer(input: $input) {
+                success
+                message
+                customer {
+                  id
+                  name
+                  email
+                }
+              }
+            }
+        - lang: GraphQL
+          label: customers (query)
+          source: |
+            query {
+              customers {
+                id
+                name
+                email
+              }
+            }
+        - lang: GraphQL
+          label: customer (query — by ID)
+          source: |
+            query GetCustomer($id: ID!) {
+              customer(id: $id) {
+                id
+                name
+                email
+              }
+            }
+
+      tags:
+        - Queries
+        - Mutations
+
+# -------------------------------------------------------------------------------
+# Reusable component schemas
+# -------------------------------------------------------------------------------
+components:
+  schemas:
+
+    # ---- GraphQL transport envelopes ----------------------------------------
+
+    GraphQLRequest:
+      type: object
+      required:
+        - query
+      properties:
+        query:
+          type: string
+          description: GraphQL document containing the operation to execute.
+          example: |
+            mutation CreateCustomer($input: CreateCustomerInput!) {
+              createCustomer(input: $input) {
+                success
+                message
+                customer { id name email }
+              }
+            }
+        variables:
+          type: object
+          description: >
+            Key/value map of variable values referenced by the operation.
+            May be omitted when the query contains no variables.
+          additionalProperties: true
+          example:
+            input:
+              name: Alice Johnson
+              email: alice@example.com
+        operationName:
+          type: string
+          description: >
+            Optional name of the operation to execute when the document
+            contains multiple named operations.
+
+    GraphQLResponse:
+      type: object
+      properties:
+        data:
+          type: object
+          description: >
+            Present when the operation completed (fully or partially).
+            Contains the operation result keyed by field name.
+          nullable: true
+          additionalProperties: true
+        errors:
+          type: array
+          description: >
+            Present when one or more errors occurred during execution.
+            An empty array is never returned — the field is omitted on success.
+          items:
+            $ref: '#/components/schemas/GraphQLError'
+
+    GraphQLError:
+      type: object
+      required:
+        - message
+      properties:
+        message:
+          type: string
+          description: Human-readable error description.
+        locations:
+          type: array
+          description: Points to the field(s) in the query document that caused the error.
+          items:
+            type: object
+            properties:
+              line:
+                type: integer
+              column:
+                type: integer
+        path:
+          type: array
+          description: Path in the response data to the field that caused the error.
+          items:
+            oneOf:
+              - type: string
+              - type: integer
+        extensions:
+          type: object
+          additionalProperties: true
+
+    # ---- Domain types -------------------------------------------------------
+
+    Customer:
+      type: object
+      required:
+        - id
+        - name
+        - email
+      properties:
+        id:
+          type: string
+          description: Auto-generated unique identifier for the customer.
+          example: "1"
+        name:
+          type: string
+          description: Full name of the customer.
+          example: Alice Johnson
+        email:
+          type: string
+          format: email
+          description: Unique email address for the customer.
+          example: alice@example.com
+
+    CreateCustomerInput:
+      type: object
+      required:
+        - name
+        - email
+      properties:
+        name:
+          type: string
+          description: Full name of the customer. Must not be blank.
+          example: Alice Johnson
+        email:
+          type: string
+          format: email
+          description: >
+            Email address of the customer. Must contain "@" and must be unique
+            across all existing customers.
+          example: alice@example.com
+
+    CreateCustomerPayload:
+      type: object
+      required:
+        - success
+        - message
+      properties:
+        success:
+          type: boolean
+          description: >
+            `true` when the customer was inserted successfully;
+            `false` when validation failed.
+        message:
+          type: string
+          description: Human-readable outcome message.
+          example: Customer created successfully.
+        customer:
+          description: >
+            The newly created customer record. Present only when
+            `success` is `true`; `null` otherwise.
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Customer'
+
+    # ---- Concrete response wrappers (data field shapes) --------------------
+
+    CreateCustomerResponse:
+      description: >
+        Shape of the `data` field when executing the `createCustomer` mutation.
+      type: object
+      properties:
+        createCustomer:
+          $ref: '#/components/schemas/CreateCustomerPayload'
+      example:
+        createCustomer:
+          success: true
+          message: Customer created successfully.
+          customer:
+            id: "1"
+            name: Alice Johnson
+            email: alice@example.com
+
+    CreateCustomerErrorResponse:
+      description: >
+        Shape of the `data` field when `createCustomer` returns a validation failure.
+      type: object
+      properties:
+        createCustomer:
+          $ref: '#/components/schemas/CreateCustomerPayload'
+      example:
+        createCustomer:
+          success: false
+          message: 'A customer with email "alice@example.com" already exists.'
+          customer: null
+
+    CustomersQueryResponse:
+      description: >
+        Shape of the `data` field when executing the `customers` query.
+      type: object
+      properties:
+        customers:
+          type: array
+          items:
+            $ref: '#/components/schemas/Customer'
+      example:
+        customers:
+          - id: "1"
+            name: Alice Johnson
+            email: alice@example.com
+          - id: "2"
+            name: Bob Smith
+            email: bob@example.com
+
+    CustomerQueryResponse:
+      description: >
+        Shape of the `data` field when executing the `customer(id)` query.
+        `customer` is `null` when no record with the given ID exists.
+      type: object
+      properties:
+        customer:
+          nullable: true
+          allOf:
+            - $ref: '#/components/schemas/Customer'
+      example:
+        customer:
+          id: "1"
+          name: Alice Johnson
+          email: alice@example.com

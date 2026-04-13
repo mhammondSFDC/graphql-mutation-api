@@ -1,0 +1,17 @@
+{
+  "name": "customer-graphql-api",
+  "version": "1.0.0",
+  "description": "GraphQL API with Apollo Server for managing customers (in-memory store)",
+  "main": "index.js",
+  "type": "module",
+  "scripts": {
+    "start": "node index.js",
+    "dev": "node --watch index.js",
+    "start:4001": "PORT=4001 node index.js",
+    "start:4002": "PORT=4002 node index.js"
+  },
+  "dependencies": {
+    "@apollo/server": "^5.5.0",
+    "graphql": "^16.9.0"
+  }
+}

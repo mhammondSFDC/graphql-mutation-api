@@ -1,0 +1,32 @@
+"""A customer record."""
+type Customer {
+  id: ID!
+  name: String!
+  email: String!
+}
+
+"""Input used when inserting a new customer."""
+input CreateCustomerInput {
+  name: String!
+  email: String!
+}
+
+"""Result returned after inserting a customer."""
+type CreateCustomerPayload {
+  success: Boolean!
+  message: String!
+  customer: Customer
+}
+
+type Query {
+  """Return all customers."""
+  customers: [Customer!]!
+
+  """Look up a single customer by ID."""
+  customer(id: ID!): Customer
+}
+
+type Mutation {
+  """Insert a new customer into the customer table."""
+  createCustomer(input: CreateCustomerInput!): CreateCustomerPayload!
+}
